@@ -547,88 +547,162 @@ public class OrdersPanel : UserControl
     private static void PrintBill(string tenBan, string tenKhach, decimal tongTien, decimal tienCoc, DataGridViewRowCollection rows)
     {
         using var pd = new PrintDocument();
+
         pd.PrintPage += (_, e) =>
         {
             Graphics g = e.Graphics!;
-            using var fontTitle = new Font("Segoe UI", 16, FontStyle.Bold);
-            using var fontSub = new Font("Segoe UI", 12, FontStyle.Bold);
-            using var fontHeader = new Font("Segoe UI", 11, FontStyle.Bold);
-            using var fontNormal = new Font("Segoe UI", 11, FontStyle.Regular);
+            float pageWidth = e.PageBounds.Width;
+            bool isReceipt = pageWidth <= 420; 
+
+            float margin = isReceipt ? 10f : 40f;
+            float left = margin;
+            float right = pageWidth - margin;
+            float contentWidth = right - left;
+            float pageCenter = pageWidth / 2f;
+
+            using var fontTitle = new Font("Segoe UI", isReceipt ? 12f : 16f, FontStyle.Bold);
+            using var fontSub = new Font("Segoe UI", isReceipt ? 9.5f : 12f, FontStyle.Bold);
+            using var fontHeader = new Font("Segoe UI", isReceipt ? 8.5f : 10.5f, FontStyle.Bold);
+            using var fontNormal = new Font("Segoe UI", isReceipt ? 8.5f : 10.5f, FontStyle.Regular);
+            using var fontTotal = new Font("Segoe UI", isReceipt ? 10f : 13f, FontStyle.Bold);
+
+            using var formatLeft = new StringFormat { Alignment = StringAlignment.Near };
             using var formatRight = new StringFormat { Alignment = StringAlignment.Far };
             using var formatCenter = new StringFormat { Alignment = StringAlignment.Center };
+            using var penDash = new Pen(Color.Black, 1f)
+            {
+                DashStyle = System.Drawing.Drawing2D.DashStyle.Dash
+            };
 
-            int y = 20;
-            int pageCenter = e.PageBounds.Width / 2;
+            float y = isReceipt ? 12f : 25f;
+            float lineGap = isReceipt ? 5f : 8f;
 
-            g.DrawString("NHÀ HÀNG HƯƠNG VIỆT", fontTitle, Brushes.Black, new PointF(pageCenter, y), formatCenter);
-            y += 38;
-            g.DrawString("HÓA ĐƠN THANH TOÁN", fontSub, Brushes.Black, new PointF(pageCenter, y), formatCenter);
-            y += 36;
-            g.DrawString($"Bàn: {tenBan}   |   Khách: {tenKhach}   |   Thời gian: {DateTime.Now:dd/MM/yyyy HH:mm}", fontNormal, Brushes.Black, new PointF(20, y));
-            y += 28;
-            g.DrawString(new string('-', 115), fontNormal, Brushes.Black, new PointF(20, y));
-            y += 20;
+            void DrawSeparator()
+            {
+                y += 4f;
+                g.DrawLine(penDash, left, y, right, y);
+                y += 8f;
+            }
 
-            int colTenMon = 20;
-            int colSL = 430;
-            int colGia = 580;
-            int colThanhTien = 750;
+            void DrawSummaryRow(string label, string value, Font font, Brush brush)
+            {
+                float valW = contentWidth * 0.42f;
+                float lblW = contentWidth - valW - 6f;
 
-            g.DrawString("Tên món", fontHeader, Brushes.Black, new PointF(colTenMon, y));
-            g.DrawString("SL", fontHeader, Brushes.Black, new PointF(colSL, y), formatRight);
-            g.DrawString("Đơn giá", fontHeader, Brushes.Black, new PointF(colGia, y), formatRight);
-            g.DrawString("Thành tiền", fontHeader, Brushes.Black, new PointF(colThanhTien, y), formatRight);
-            y += 28;
-            g.DrawString(new string('-', 115), fontNormal, Brushes.Black, new PointF(20, y));
-            y += 20;
+                float hLbl = g.MeasureString(label, font, new SizeF(lblW, float.MaxValue), formatLeft).Height;
+                float hVal = g.MeasureString(value, font, new SizeF(valW, float.MaxValue), formatRight).Height;
+                float rowH = Math.Max(hLbl, hVal);
 
+                g.DrawString(label, font, brush, new RectangleF(left, y, lblW, rowH), formatLeft);
+                g.DrawString(value, font, brush, new RectangleF(left + lblW + 6f, y, valW, rowH), formatRight);
+                y += rowH + lineGap;
+            }
+
+            // 1. Tiêu đề
+            g.DrawString("NHÀ HÀNG HƯƠNG VIỆT", fontTitle, Brushes.Black, new RectangleF(left, y, contentWidth, 40f), formatCenter);
+            y += fontTitle.GetHeight(g) + 4f;
+
+            g.DrawString("HÓA ĐƠN THANH TOÁN", fontSub, Brushes.Black, new RectangleF(left, y, contentWidth, 30f), formatCenter);
+            y += fontSub.GetHeight(g) + 10f;
+
+            // 2. Thông tin chung (tách dòng để không bị cắt chữ)
+            if (isReceipt)
+            {
+                g.DrawString($"Bàn: {tenBan}", fontNormal, Brushes.Black, left, y);
+                y += fontNormal.GetHeight(g) + 3f;
+                g.DrawString($"Khách: {tenKhach}", fontNormal, Brushes.Black, left, y);
+                y += fontNormal.GetHeight(g) + 3f;
+                g.DrawString($"Thời gian: {DateTime.Now:dd/MM/yyyy HH:mm}", fontNormal, Brushes.Black, left, y);
+                y += fontNormal.GetHeight(g) + 4f;
+            }
+            else
+            {
+                g.DrawString($"Bàn: {tenBan}   |   Khách: {tenKhach}", fontNormal, Brushes.Black, left, y);
+                g.DrawString($"Thời gian: {DateTime.Now:dd/MM/yyyy HH:mm}", fontNormal, Brushes.Black, new PointF(right, y), formatRight);
+                y += fontNormal.GetHeight(g) + 6f;
+            }
+
+            DrawSeparator();
+
+            // 3. Chia tỷ lệ cột theo chiều rộng trang (42% - 10% - 22% - 26%)
+            float wTenMon = contentWidth * 0.42f;
+            float wSL = contentWidth * 0.10f;
+            float wGia = contentWidth * 0.22f;
+            float wThanhTien = contentWidth - wTenMon - wSL - wGia;
+
+            float xTenMon = left;
+            float xSL = xTenMon + wTenMon;
+            float xGia = xSL + wSL;
+            float xThanhTien = xGia + wGia;
+
+            float headerH = fontHeader.GetHeight(g);
+            g.DrawString("Tên món", fontHeader, Brushes.Black, new RectangleF(xTenMon, y, wTenMon - 4f, headerH), formatLeft);
+            g.DrawString("SL", fontHeader, Brushes.Black, new RectangleF(xSL, y, wSL, headerH), formatRight);
+            g.DrawString("Đơn giá", fontHeader, Brushes.Black, new RectangleF(xGia, y, wGia, headerH), formatRight);
+            g.DrawString("Thành tiền", fontHeader, Brushes.Black, new RectangleF(xThanhTien, y, wThanhTien, headerH), formatRight);
+            y += headerH + 4f;
+
+            DrawSeparator();
+
+            // 4. Danh sách món (tự xuống dòng nếu tên món dài)
             decimal tamTinhMon = 0;
             foreach (DataGridViewRow row in rows)
             {
-                g.DrawString(row.Cells["Mon"].Value?.ToString() ?? "", fontNormal, Brushes.Black, new PointF(colTenMon, y));
-                g.DrawString(row.Cells["SoLuong"].Value?.ToString() ?? "", fontNormal, Brushes.Black, new PointF(colSL, y), formatRight);
-                g.DrawString(row.Cells["DonGia"].Value?.ToString() ?? "", fontNormal, Brushes.Black, new PointF(colGia, y), formatRight);
-                var ttStr = row.Cells["ThanhTien"].Value?.ToString() ?? "0";
-                g.DrawString(ttStr, fontNormal, Brushes.Black, new PointF(colThanhTien, y), formatRight);
-                var digits = Regex.Replace(ttStr, @"[^\d]", "");
+                if (row.IsNewRow) continue;
+
+                string tenMon = row.Cells["Mon"].Value?.ToString() ?? "";
+                string sl = row.Cells["SoLuong"].Value?.ToString() ?? "";
+                string donGia = row.Cells["DonGia"].Value?.ToString() ?? "";
+                string ttStr = row.Cells["ThanhTien"].Value?.ToString() ?? "0";
+
+                float monH = g.MeasureString(tenMon, fontNormal, new SizeF(wTenMon - 4f, float.MaxValue), formatLeft).Height;
+                float rowH = Math.Max(monH, fontNormal.GetHeight(g));
+
+                g.DrawString(tenMon, fontNormal, Brushes.Black, new RectangleF(xTenMon, y, wTenMon - 4f, rowH), formatLeft);
+                g.DrawString(sl, fontNormal, Brushes.Black, new RectangleF(xSL, y, wSL, rowH), formatRight);
+                g.DrawString(donGia, fontNormal, Brushes.Black, new RectangleF(xGia, y, wGia, rowH), formatRight);
+                g.DrawString(ttStr, fontNormal, Brushes.Black, new RectangleF(xThanhTien, y, wThanhTien, rowH), formatRight);
+
+                string digits = Regex.Replace(ttStr, @"[^\d]", "");
                 if (decimal.TryParse(digits, out var ttVal)) tamTinhMon += ttVal;
-                y += 28;
+
+                y += rowH + lineGap;
             }
 
-            g.DrawString(new string('-', 115), fontNormal, Brushes.Black, new PointF(20, y));
-            y += 26;
+            DrawSeparator();
 
+            // 5. Phần tổng tiền (nhãn căn trái, số tiền căn phải để không bị tràn lề)
             if (tamTinhMon > 0 && tamTinhMon != tongTien)
             {
-                g.DrawString($"Tạm tính tiền món: {tamTinhMon:N0} đ", fontNormal, Brushes.Black, new PointF(colThanhTien, y), formatRight);
-                y += 26;
-                var chenhLech = tongTien - tamTinhMon;
+                DrawSummaryRow("Tạm tính tiền món:", $"{tamTinhMon:N0} đ", fontNormal, Brushes.Black);
+                decimal chenhLech = tongTien - tamTinhMon;
                 if (chenhLech > 0)
                 {
-                    g.DrawString($"Phụ thu khu vực / VAT / Phí phục vụ: +{chenhLech:N0} đ", fontNormal, Brushes.Black, new PointF(colThanhTien, y), formatRight);
-                    y += 26;
+                    DrawSummaryRow("Phụ thu / VAT / Phục vụ:", $"+{chenhLech:N0} đ", fontNormal, Brushes.Black);
                 }
                 else if (chenhLech < 0)
                 {
-                    g.DrawString($"Ưu đãi giảm giá: {chenhLech:N0} đ", fontNormal, Brushes.SeaGreen, new PointF(colThanhTien, y), formatRight);
-                    y += 26;
+                    DrawSummaryRow("Ưu đãi giảm giá:", $"{chenhLech:N0} đ", fontNormal, Brushes.SeaGreen);
                 }
             }
 
-            g.DrawString($"TỔNG HÓA ĐƠN: {tongTien:N0} đ", fontSub, Brushes.Black, new PointF(colThanhTien, y), formatRight);
-            y += 30;
+            DrawSummaryRow("TỔNG HÓA ĐƠN:", $"{tongTien:N0} đ", fontSub, Brushes.Black);
 
             if (tienCoc > 0)
             {
                 decimal conPhaiThu = Math.Max(0, tongTien - tienCoc);
-                g.DrawString($"Đã đặt cọc trước: - {tienCoc:N0} đ", fontHeader, Brushes.SeaGreen, new PointF(colThanhTien, y), formatRight);
-                y += 30;
-                g.DrawString($"CÒN PHẢI THANH TOÁN: {conPhaiThu:N0} đ", fontTitle, Brushes.Firebrick, new PointF(colThanhTien, y), formatRight);
+                DrawSummaryRow("Đã đặt cọc trước:", $"-{tienCoc:N0} đ", fontHeader, Brushes.SeaGreen);
+                DrawSeparator();
+                DrawSummaryRow("CÒN PHẢI THANH TOÁN:", $"{conPhaiThu:N0} đ", fontTotal, Brushes.Firebrick);
             }
             else
             {
-                g.DrawString($"THÀNH TIỀN THANH TOÁN: {tongTien:N0} đ", fontTitle, Brushes.Firebrick, new PointF(colThanhTien, y), formatRight);
+                DrawSeparator();
+                DrawSummaryRow("THANH TOÁN:", $"{tongTien:N0} đ", fontTotal, Brushes.Firebrick);
             }
+
+            y += 12f;
+            g.DrawString("Cảm ơn quý khách & hẹn gặp lại!", fontNormal, Brushes.Black, new PointF(pageCenter, y), formatCenter);
         };
 
         using var preview = new PrintPreviewDialog
@@ -638,6 +712,7 @@ public class OrdersPanel : UserControl
             Height = 700,
             StartPosition = FormStartPosition.CenterScreen
         };
+        preview.PrintPreviewControl.Zoom = 1.0;
         preview.ShowDialog();
     }
 }

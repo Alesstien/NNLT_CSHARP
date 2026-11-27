@@ -3,10 +3,10 @@ using QLNH.Data;
 
 namespace QLNH_Web.Services;
 
-/// <summary>
+
 /// Tự động hủy phiếu đặt bàn đã xác nhận nhưng khách không đến sau 15 phút.
 /// Chỉ giải phóng bàn khi không còn phiếu đặt hoặc đơn hàng khác đang sử dụng bàn.
-/// </summary>
+
 public sealed class TuHuyDatBanWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<TuHuyDatBanWorker> logger) : BackgroundService
