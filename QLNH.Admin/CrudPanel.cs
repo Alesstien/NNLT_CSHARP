@@ -145,6 +145,7 @@ public class CrudPanel<T> : UserControl where T : class, new()
         bool canEdit = true,
         bool canVerifyDeposit = false)
     {
+        AutoScaleMode = AutoScaleMode.Dpi;
         _query = query;
         _configure = configure;
         _canEdit = canEdit;
@@ -161,7 +162,8 @@ public class CrudPanel<T> : UserControl where T : class, new()
             Padding = new Padding(8),
             Margin = new Padding(0),
             BackColor = Color.WhiteSmoke
-        };        var btnAdd = Btn("Thêm dòng", Color.SeaGreen, (_, _) => Them());
+        };
+        var btnAdd = Btn("Thêm dòng", Color.SeaGreen, (_, _) => Them());
         var btnSave = Btn("Lưu thay đổi", Color.SteelBlue, (_, _) => Luu());
         var btnDel = Btn("Xóa", Color.Firebrick, (_, _) => Xoa());
         if (typeof(T) == typeof(WebUuDai))
@@ -390,9 +392,6 @@ public class CrudPanel<T> : UserControl where T : class, new()
                 (BindingContext?[_list] as CurrencyManager)
                     ?.EndCurrentEdit();
 
-// Trả entity về giá trị cũ trước khi hỏi Yes/No.
-phieu.TrangThai = trangThaiCu;
-
                 // Trả entity về giá trị cũ trước khi hỏi Yes/No.
                 phieu.TrangThai = trangThaiCu;
 
@@ -409,7 +408,15 @@ phieu.TrangThai = trangThaiCu;
                 }
                 else
                 {
-                    LuuTrangThaiDatBan(phieu, trangThaiMoi);
+                    string? lyDo = null;
+                    if (trangThaiMoi == "Đã hủy")
+                    {
+                        using var f = new LyDoHuyForm(phieu.MaDatBan ?? "(chưa có mã)", phieu.TenKhach);
+                        if (f.ShowDialog(FindForm()) != DialogResult.OK)
+                            return;   // khối finally vẫn chạy Tai(), lưới trở về trạng thái cũ
+                        lyDo = f.LyDo;
+                    }
+                    LuuTrangThaiDatBan(phieu, trangThaiMoi, lyDo);
                 }
             }
             catch (Exception ex)
@@ -430,7 +437,8 @@ phieu.TrangThai = trangThaiCu;
 
         private void LuuTrangThaiDatBan(
         DatBan phieu,
-        string trangThaiMoi)
+        string trangThaiMoi, 
+        string? lyDo = null)
     {
         if (trangThaiMoi != "Chờ xác nhận"
             && trangThaiMoi != "Đã hủy")
@@ -459,6 +467,21 @@ phieu.TrangThai = trangThaiCu;
                 "Phiếu đã thay đổi ở nơi khác. Hãy tải lại.");
         }
 
+        if (trangThaiMoi == "Đã hủy")
+        {
+            lyDo = lyDo?.Trim();
+            if (string.IsNullOrWhiteSpace(lyDo) || lyDo.Length > 300)
+                throw new InvalidOperationException("Lý do hủy phải có từ 1 đến 300 ký tự.");
+
+            // Ưu tiên giữ lý do hủy trong giới hạn 300 ký tự của ghi chú.
+            var nhan = $"[Lý do hủy] {lyDo}";
+            var ghiChuCu = row.GhiChu?.Trim() ?? "";
+            int conLai = 300 - nhan.Length - 3;
+            row.GhiChu = nhan.Length >= 300 ? nhan[..300]
+                : conLai <= 0 || ghiChuCu.Length == 0 ? nhan
+                : $"{ghiChuCu[..Math.Min(ghiChuCu.Length, conLai)].TrimEnd()} | {nhan}";
+        }
+
         row.TrangThai = trangThaiMoi;
 
         if (!string.IsNullOrWhiteSpace(row.MaDatBan))
@@ -470,6 +493,7 @@ phieu.TrangThai = trangThaiCu;
             db.Database.ExecuteSqlInterpolated($@"
                 UPDATE dbo.Web_DatBan
                 SET TrangThai = {trangThaiWeb},
+                    LyDoHuy = {lyDo},
                     NgayCapNhat = SYSDATETIME()
                 WHERE MaDatBan = {row.MaDatBan};
             ");
@@ -1038,6 +1062,7 @@ phieu.TrangThai = trangThaiCu;
                 return;
             }
         }
+
         try
         {
             KiemTraBanTruocKhiLuu();
@@ -1587,6 +1612,7 @@ phieu.TrangThai = trangThaiCu;
 
     return true;
 }
+
 
 
 }
